@@ -33,5 +33,5 @@ coverage:
 
 # See http://docs.codecov.io/docs/pull-request-comments-1
 comment:
-  layout: "header, diff, tree"
+  layout: "header, diff, flags, tree"
   behavior: "default"

@@ -5,8 +5,8 @@ go 1.26.0
 toolchain go1.27.5
 
 require (
-	github.com/codeready-toolchain/api v0.0.0-20261124082612-04e0e4655cee
-	github.com/codeready-toolchain/toolchain-common v0.0.0-20261124090041-0bbe82c4969f
+	github.com/codeready-toolchain/api v0.0.0-20261209080720-f53af52b6da4
+	github.com/codeready-toolchain/toolchain-common v0.0.0-20261209081326-ea9cfad74957
 	github.com/go-logr/logr v1.4.2
 	github.com/google/go-cmp v0.7.0
 	// using latest commit from 'github.com/openshift/api branch release-4.20'

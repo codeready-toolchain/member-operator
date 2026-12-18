@@ -83,6 +83,7 @@ type Reconciler struct {
 //+kubebuilder:rbac:groups=aap.ansible.com,resources=*,verbs=get;list
 
 //+kubebuilder:rbac:groups=claw.sandbox.redhat.com,resources=claws,verbs=get;list;patch
+//+kubebuilder:rbac:groups=argoproj.io,resources=argocds,verbs=get;list;patch
 
 // Reconcile reads that state of the cluster for an Idler object and makes changes based on the state read
 // and what is in the Idler.Spec

@@ -238,6 +238,19 @@ var testConfigs = map[string]createTestConfigFunc{
 			},
 		}
 	},
+	"ArgoCD": func(plds payloads) payloadTestConfig {
+		return payloadTestConfig{
+			// ArgoCD -> Deployment -> ReplicaSet -> Pod
+			podOwnerName:    fmt.Sprintf("%s-deployment-replicaset", plds.argoCD.GetName()),
+			expectedAppName: plds.argoCD.GetName(),
+			ownerScaledUp: func(assertion *test.IdleablePayloadAssertion) {
+				assertion.ArgoCDRunning(plds.argoCD)
+			},
+			ownerScaledDown: func(assertion *test.IdleablePayloadAssertion) {
+				assertion.ArgoCDIdled(plds.argoCD)
+			},
+		}
+	},
 }
 
 var customListKinds = map[schema.GroupVersionResource]string{
@@ -614,6 +627,12 @@ func allResourcesList(t *testing.T) []*metav1.APIResourceList {
 			GroupVersion: "claw.sandbox.redhat.com/v1alpha1",
 			APIResources: []metav1.APIResource{
 				{Name: "claws", Namespaced: true, Kind: "Claw"},
+			},
+		},
+		&metav1.APIResourceList{
+			GroupVersion: "argoproj.io/v1beta1",
+			APIResources: []metav1.APIResource{
+				{Name: "argocds", Namespaced: true, Kind: "ArgoCD"},
 			},
 		},
 	)

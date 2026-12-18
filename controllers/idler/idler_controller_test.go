@@ -237,8 +237,11 @@ func TestEnsureIdling(t *testing.T) {
 				ClawRunning(podsTooEarlyToKill.claw).
 				ClawRunning(noise.claw).
 				ArgoCDIdled(podsRunningForTooLong.argoCD).
+				StatefulSetScaledUp(podsRunningForTooLong.argoCDStatefulSet).
 				ArgoCDRunning(podsTooEarlyToKill.argoCD).
-				ArgoCDRunning(noise.argoCD)
+				StatefulSetScaledUp(podsTooEarlyToKill.argoCDStatefulSet).
+				ArgoCDRunning(noise.argoCD).
+				StatefulSetScaledUp(noise.argoCDStatefulSet)
 
 			memberoperatortest.AssertThatIdler(t, idler.Name, fakeClients).
 				HasConditions(memberoperatortest.Running(), memberoperatortest.IdlerNotificationCreated())
@@ -896,6 +899,7 @@ type payloads struct {
 	inferenceService          *unstructured.Unstructured
 	claw                      *unstructured.Unstructured
 	argoCD                    *unstructured.Unstructured
+	argoCDStatefulSet         *appsv1.StatefulSet
 }
 
 func (p payloads) getFirstControlledPod(ownerName string) *corev1.Pod {
@@ -1114,6 +1118,13 @@ func preparePayloads(t *testing.T, clients *memberoperatortest.FakeClientSet, na
 	_, argoCDRs := createDeployment(t, clients, namespace, namePrefix, "-argocd-deployment", argoCDObject)
 	replicaSetsWithDeployment = append(replicaSetsWithDeployment, argoCDRs)
 	controlledPods = createPods(t, clients.AllNamespacesClient, argoCDRs, sTime, controlledPods, noRestart())
+	argoCDSts := &appsv1.StatefulSet{
+		ObjectMeta: metav1.ObjectMeta{Name: fmt.Sprintf("%s%s-argocd-statefulset", namePrefix, namespace), Namespace: namespace},
+		Spec:       appsv1.StatefulSetSpec{Replicas: &replicas},
+	}
+	require.NoError(t, controllerutil.SetControllerReference(argoCDObject, argoCDSts, scheme.Scheme))
+	createObjectWithDynamicClient(t, clients.DynamicClient, argoCDSts)
+	controlledPods = createPods(t, clients.AllNamespacesClient, argoCDSts, sTime, controlledPods, noRestart())
 
 	// Pods with unknown owner. They are subject of direct management by the Idler.
 	// It doesn't have to be Idler. We just need any object as the owner of the pods
@@ -1172,6 +1183,7 @@ func preparePayloads(t *testing.T, clients *memberoperatortest.FakeClientSet, na
 		inferenceService:          inferenceService,
 		claw:                      clawObject,
 		argoCD:                    argoCDObject,
+		argoCDStatefulSet:         argoCDSts,
 	}
 }
 

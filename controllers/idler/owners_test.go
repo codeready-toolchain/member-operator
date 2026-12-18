@@ -474,6 +474,54 @@ func TestAppNameTypeForControllers(t *testing.T) {
 		}
 	})
 
+	t.Run("ArgoCD owning StatefulSet", func(t *testing.T) {
+		argoCDStsConfig := func(plds payloads) payloadTestConfig {
+			return payloadTestConfig{
+				// ArgoCD -> StatefulSet -> Pod
+				podOwnerName:    plds.argoCDStatefulSet.Name,
+				expectedAppName: plds.argoCD.GetName(),
+				ownerScaledUp: func(assertion *test.IdleablePayloadAssertion) {
+					assertion.ArgoCDRunning(plds.argoCD)
+				},
+				ownerScaledDown: func(assertion *test.IdleablePayloadAssertion) {
+					assertion.ArgoCDIdled(plds.argoCD)
+				},
+			}
+		}
+
+		t.Run("under 105% idles ArgoCD only", func(t *testing.T) {
+			// given
+			ownerIdler, fakeClients, testConfig, plds, pod := setup(t, argoCDStsConfig, false)
+
+			// when
+			appType, appName, err := ownerIdler.scaleOwnerToZero(context.TODO(), pod)
+
+			// then
+			require.NoError(t, err)
+			require.Equal(t, "ArgoCD", appType)
+			require.Equal(t, testConfig.expectedAppName, appName)
+			test.AssertThatInIdleableCluster(t, fakeClients).
+				ArgoCDIdled(plds.argoCD).
+				StatefulSetScaledUp(plds.argoCDStatefulSet)
+		})
+
+		t.Run("over 105% idles both ArgoCD and StatefulSet", func(t *testing.T) {
+			// given
+			ownerIdler, fakeClients, testConfig, plds, pod := setup(t, argoCDStsConfig, true)
+
+			// when
+			appType, appName, err := ownerIdler.scaleOwnerToZero(context.TODO(), pod)
+
+			// then
+			require.NoError(t, err)
+			require.Equal(t, "ArgoCD", appType)
+			require.Equal(t, testConfig.expectedAppName, appName)
+			test.AssertThatInIdleableCluster(t, fakeClients).
+				ArgoCDIdled(plds.argoCD).
+				StatefulSetScaledDown(plds.argoCDStatefulSet)
+		})
+	})
+
 	t.Run("first owner idled but remaining owners being deleted and pod exceeds 110% timeout triggers pod deletion", func(t *testing.T) {
 		for kind, createTestConfig := range testConfigs {
 			t.Run(kind, func(t *testing.T) {

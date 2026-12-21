@@ -398,6 +398,22 @@ func (a *IdleablePayloadAssertion) ClawRunning(claw *unstructured.Unstructured) 
 	return a
 }
 
+var argoCDGVR = schema.GroupVersionResource{Group: "argoproj.io", Version: "v1beta1", Resource: "argocds"}
+
+func (a *IdleablePayloadAssertion) ArgoCDIdled(argoCD *unstructured.Unstructured) *IdleablePayloadAssertion {
+	actualArgoCD := &unstructured.Unstructured{}
+	a.getResourceFromDynamicClient(argoCDGVR, argoCD.GetNamespace(), argoCD.GetName(), actualArgoCD)
+	assert.Equal(a.t, "true", actualArgoCD.GetAnnotations()["gitops-operator.openshift.io/idled"])
+	return a
+}
+
+func (a *IdleablePayloadAssertion) ArgoCDRunning(argoCD *unstructured.Unstructured) *IdleablePayloadAssertion {
+	actualArgoCD := &unstructured.Unstructured{}
+	a.getResourceFromDynamicClient(argoCDGVR, argoCD.GetNamespace(), argoCD.GetName(), actualArgoCD)
+	assert.NotEqual(a.t, "true", actualArgoCD.GetAnnotations()["gitops-operator.openshift.io/idled"])
+	return a
+}
+
 var inferenceServiceGVR = schema.GroupVersionResource{Group: "serving.kserve.io", Version: "v1beta1", Resource: "inferenceservices"}
 
 func (a *IdleablePayloadAssertion) InferenceServiceDoesNotExist(inferenceService *unstructured.Unstructured) *IdleablePayloadAssertion {

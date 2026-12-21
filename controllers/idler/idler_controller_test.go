@@ -235,7 +235,13 @@ func TestEnsureIdling(t *testing.T) {
 				InferenceServiceExists(noise.inferenceService).
 				ClawIdled(podsRunningForTooLong.claw).
 				ClawRunning(podsTooEarlyToKill.claw).
-				ClawRunning(noise.claw)
+				ClawRunning(noise.claw).
+				ArgoCDIdled(podsRunningForTooLong.argoCD).
+				StatefulSetScaledUp(podsRunningForTooLong.argoCDStatefulSet).
+				ArgoCDRunning(podsTooEarlyToKill.argoCD).
+				StatefulSetScaledUp(podsTooEarlyToKill.argoCDStatefulSet).
+				ArgoCDRunning(noise.argoCD).
+				StatefulSetScaledUp(noise.argoCDStatefulSet)
 
 			memberoperatortest.AssertThatIdler(t, idler.Name, fakeClients).
 				HasConditions(memberoperatortest.Running(), memberoperatortest.IdlerNotificationCreated())
@@ -337,7 +343,8 @@ func TestEnsureIdling(t *testing.T) {
 				VMStopped(toKill.vmStopCallCounter).
 				AAPIdled(toKill.aap).
 				InferenceServiceDoesNotExist(toKill.inferenceService).
-				ClawIdled(toKill.claw)
+				ClawIdled(toKill.claw).
+				ArgoCDIdled(toKill.argoCD)
 
 			memberoperatortest.AssertThatIdler(t, idler.Name, fakeClients).
 				ContainsCondition(memberoperatortest.FailedToIdle(strings.Split(err.Error(), ": ")[1]))
@@ -555,7 +562,8 @@ func TestEnsureIdlingFailed(t *testing.T) {
 			VMStopped(toKill.vmStopCallCounter).
 			AAPIdled(toKill.aap).
 			InferenceServiceDoesNotExist(toKill.inferenceService).
-			ClawIdled(toKill.claw)
+			ClawIdled(toKill.claw).
+			ArgoCDIdled(toKill.argoCD)
 	})
 }
 
@@ -890,6 +898,8 @@ type payloads struct {
 	servingRuntime            *unstructured.Unstructured
 	inferenceService          *unstructured.Unstructured
 	claw                      *unstructured.Unstructured
+	argoCD                    *unstructured.Unstructured
+	argoCDStatefulSet         *appsv1.StatefulSet
 }
 
 func (p payloads) getFirstControlledPod(ownerName string) *corev1.Pod {
@@ -1102,6 +1112,20 @@ func preparePayloads(t *testing.T, clients *memberoperatortest.FakeClientSet, na
 	replicaSetsWithDeployment = append(replicaSetsWithDeployment, clawRs)
 	controlledPods = createPods(t, clients.AllNamespacesClient, clawRs, sTime, controlledPods, noRestart())
 
+	// ArgoCD
+	argoCDObject := newArgoCD(fmt.Sprintf("%s%s-argocd", namePrefix, namespace), namespace)
+	createObjectWithDynamicClient(t, clients.DynamicClient, argoCDObject)
+	_, argoCDRs := createDeployment(t, clients, namespace, namePrefix, "-argocd-deployment", argoCDObject)
+	replicaSetsWithDeployment = append(replicaSetsWithDeployment, argoCDRs)
+	controlledPods = createPods(t, clients.AllNamespacesClient, argoCDRs, sTime, controlledPods, noRestart())
+	argoCDSts := &appsv1.StatefulSet{
+		ObjectMeta: metav1.ObjectMeta{Name: fmt.Sprintf("%s%s-argocd-statefulset", namePrefix, namespace), Namespace: namespace},
+		Spec:       appsv1.StatefulSetSpec{Replicas: &replicas},
+	}
+	require.NoError(t, controllerutil.SetControllerReference(argoCDObject, argoCDSts, scheme.Scheme))
+	createObjectWithDynamicClient(t, clients.DynamicClient, argoCDSts)
+	controlledPods = createPods(t, clients.AllNamespacesClient, argoCDSts, sTime, controlledPods, noRestart())
+
 	// Pods with unknown owner. They are subject of direct management by the Idler.
 	// It doesn't have to be Idler. We just need any object as the owner of the pods
 	// which is not a supported owner such as Deployment or ReplicaSet.
@@ -1158,6 +1182,8 @@ func preparePayloads(t *testing.T, clients *memberoperatortest.FakeClientSet, na
 		servingRuntime:            servingRuntimeObject,
 		inferenceService:          inferenceService,
 		claw:                      clawObject,
+		argoCD:                    argoCDObject,
+		argoCDStatefulSet:         argoCDSts,
 	}
 }
 
@@ -1176,6 +1202,15 @@ func newClaw(name, namespace string) *unstructured.Unstructured {
 	claw.SetNamespace(namespace)
 	unstructured.SetNestedField(claw.Object, false, "spec", "idle") //nolint:errcheck
 	return claw
+}
+
+func newArgoCD(name, namespace string) *unstructured.Unstructured {
+	argoCD := &unstructured.Unstructured{}
+	argoCD.SetAPIVersion("argoproj.io/v1beta1")
+	argoCD.SetKind("ArgoCD")
+	argoCD.SetName(name)
+	argoCD.SetNamespace(namespace)
+	return argoCD
 }
 
 func newServingRuntime(name, namespace string) *unstructured.Unstructured {
